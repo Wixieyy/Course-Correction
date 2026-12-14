@@ -80,7 +80,7 @@ export default async function Results({ searchParams }: { searchParams: PageProp
   );
 }
 
-/** Current time, read at request time (never baked into the static shell). */
+/** Current time, read at request time. */
 async function requestTime() {
   await io();
   return Date.now();

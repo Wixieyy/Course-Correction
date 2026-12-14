@@ -1,5 +1,3 @@
-// Pure TVCP compliance maths, shared by server and client.
-
 import type { Area, Facility } from "./areas";
 
 export type Classification = "home" | "away" | "unknown";
@@ -24,7 +22,6 @@ export const isControlling = (s: Pick<Session, "facility">) => !NOT_CONTROLLING.
 
 export function classify(area: Area | null, home: MemberHome): Classification {
   if (!area) return "unknown";
-  // Supercenters are visiting, except for division-level members whose division owns the whole supercenter
   if (area.supercenter) return !home.subdivision && area.division === home.division ? "home" : "away";
   if (area.division !== home.division) return "away";
   if (!home.subdivision) return "home";
@@ -32,7 +29,7 @@ export function classify(area: Area | null, home: MemberHome): Classification {
   return area.subs.includes(home.subdivision) ? "home" : "away";
 }
 
-// ---- Quarters (calendar quarters, UTC) ----
+// Calendar quarters, UTC
 
 export type Quarter = { year: number; q: number; start: number; end: number; label: string };
 
@@ -67,7 +64,7 @@ export function recentQuarters(now: number, count: number): Quarter[] {
 const overlapMin = (s: Session, from: number, to: number) =>
   Math.max(0, Math.min(s.end, to) - Math.max(s.start, from)) / 60000;
 
-// ---- 6.4: at least half of controlling in the Home Allocation each quarter ----
+// TVCP 6.4
 
 export type AreaTotal = { label: string; key: string; cls: Classification; minutes: number };
 
@@ -78,9 +75,9 @@ export type QuarterSummary = {
   unknown: number;
   byArea: AreaTotal[];
   status: "compliant" | "non-compliant" | "undetermined" | "no-activity";
-  /** Visiting minutes still available this quarter (worst case for unknowns) */
+  /** Visiting minutes still available (unknowns counted as visiting) */
   awayHeadroom: number;
-  /** Home minutes needed to become compliant (worst case for unknowns) */
+  /** Home minutes needed to comply (unknowns counted as visiting) */
   homeNeeded: number;
 };
 
@@ -106,7 +103,6 @@ export function summarizeQuarter(
     areas.set(id, t);
   }
 
-  // "At least half" => home >= away. Unknowns count against you in the worst case.
   let status: QuarterSummary["status"];
   if (home + away + unknown === 0) status = "no-activity";
   else if (home >= away + unknown) status = "compliant";
@@ -125,7 +121,7 @@ export function summarizeQuarter(
   };
 }
 
-// ---- 6.1(b): 50 hours on positions requiring current rating, in Home Allocation ----
+// TVCP 6.1(b)
 
 export const RATING_NAMES: Record<number, string> = {
   [-1]: "Inactive", 0: "Suspended", 1: "OBS", 2: "S1", 3: "S2", 4: "S3", 5: "C1",

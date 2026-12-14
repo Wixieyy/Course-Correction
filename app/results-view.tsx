@@ -25,8 +25,6 @@ type Props = {
 
 type Overrides = Record<string, Exclude<Classification, "unknown">>;
 
-// ---- Per-CID overrides persisted in localStorage ----
-
 const storageKey = (cid: number) => `course-correction:overrides:${cid}`;
 const listeners = new Set<() => void>();
 const subscribe = (fn: () => void) => {
@@ -60,8 +58,6 @@ function useOverrides(cid: number): [Overrides, (key: string, value: Classificat
   };
   return [overrides, set];
 }
-
-// ---- View ----
 
 export default function ResultsView({ cid, now, rating, homeLabel, divisionLabel, hasSubdivision, sessions }: Props) {
   const [overrides, setOverride] = useOverrides(cid);

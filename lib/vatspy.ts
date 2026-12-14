@@ -1,6 +1,3 @@
-// Parses VATSpy.dat (https://github.com/vatsimnetwork/vatspy-data-project)
-// into lookup tables for resolving ATC callsigns to an airport or FIR.
-
 export type VatspyIndex = {
   /** Airport ICAO -> FIR ICAO (base code, e.g. "KZNY") */
   airports: Record<string, string>;

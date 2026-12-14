@@ -1,5 +1,3 @@
-// Server-side data access: VATSIM Core API v2 + VATSpy data.
-
 import { cacheLife } from "next/cache";
 import { parseVatspy, type VatspyIndex } from "./vatspy";
 
@@ -36,7 +34,6 @@ function failure(status: number): Result<never> {
 export async function getMember(cid: number): Promise<Result<Member>> {
   "use cache";
   const res = await fetch(`${API}/v2/members/${cid}`, { headers: HEADERS });
-  // Failures (rate limits, outages) get the shortest lifetime so they are retried soon.
   if (!res.ok) {
     cacheLife("seconds");
     return failure(res.status);

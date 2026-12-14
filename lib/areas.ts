@@ -1,22 +1,10 @@
-// Maps airports / FIRs to VATSIM divisions and subdivisions.
-//
-// VATSIM does not publish which subdivision owns which callsign, so this is a
-// hand-maintained table keyed on ICAO country prefixes, with FIR-level
-// overrides for countries split across several subdivisions (US ARTCCs,
-// Canadian FIRs, Caribbean FIRs). Where coverage is uncertain the entry lists
-// several candidate subdivisions or is left out, so the session shows as
-// "unknown" instead of being guessed. Users can correct any classification.
-
 import type { VatspyIndex } from "./vatspy";
 
 export type Area = {
   division: string;
   /** Candidate subdivisions; empty/undefined = subdivision unknown */
   subs?: string[];
-  /**
-   * Supercenter (UIR) spanning several FIRs. Never a subdivision's home position;
-   * `division` is set only when every FIR it covers is in the same division.
-   */
+  /** Supercenter (UIR) id; `division` is empty when it spans several divisions */
   supercenter?: string;
 };
 
@@ -34,7 +22,7 @@ function many(prefixes: string, entry: PrefixEntry): Record<string, PrefixEntry>
 
 /** Two-letter ICAO prefix -> area */
 const PREFIX: Record<string, PrefixEntry> = {
-  // ---- Americas ----
+  // Americas
   ...many("KA KB KC KD KE KF KG KH KI KJ KK KL KM KN KO KP KQ KR KS KT KU KV KW KX KY KZ", viaFir("USA")),
   ...many("PA PC PF PG PH PJ PL PM PO PP PT PW TX", viaFir("USA")),
   ...many("CJ CK CL CN CP CS CW CY CZ", viaFir("CAN")),
@@ -51,7 +39,6 @@ const PREFIX: Record<string, PrefixEntry> = {
   MD: d("CAR", "SDO"),
   MY: d("CAR", "NAS"),
   MB: d("CAR", "NAS"),
-  // Dutch Caribbean is all Curaçao, including TNCM/TNCE/TNCS in the San Juan FIR
   TN: d("CAR", "CUR"),
   ...many("TQ TA TK TR TB TD TF TG TL TV TT MW", viaFir("CAR")),
   // South America
@@ -68,7 +55,7 @@ const PREFIX: Record<string, PrefixEntry> = {
   SU: d("SAM", "URU"),
   SV: d("SAM", "VEN"),
 
-  // ---- Europe ----
+  // Europe
   EG: d("GBR"),
   LX: d("GBR"),
   LL: d("IL"),
@@ -107,7 +94,7 @@ const PREFIX: Record<string, PrefixEntry> = {
   UK: d("EUD", "UKRA"),
   ...many("UE UH UI UL UN UO UR US UU UW XE XH XI XK XL XM XN XO XR XS XU XW Z2", d("RUS")),
 
-  // ---- Middle East & North Africa ----
+  // Middle East & North Africa
   HE: d("MENA", "EGYPT"),
   OI: d("MENA", "IRN"),
   OE: d("MENA", "SAU", "ARB"),
@@ -123,13 +110,13 @@ const PREFIX: Record<string, PrefixEntry> = {
   HL: d("MENA", "LBY", "MAG"),
   GM: d("MENA", "MAR", "MAG"),
 
-  // ---- Sub-Saharan Africa (no subdivisions) ----
+  // Sub-Saharan Africa
   ...many(
     "FA FB FC FD FE FG FI FJ FK FL FM FN FO FP FQ FS FT FV FW FX FY FZ DB DF DG DI DN DR DX GA GB GF GG GL GO GQ GU GV HB HK HR HT HU",
     d("SSA"),
   ),
 
-  // ---- Asia Pacific ----
+  // Asia Pacific
   ...many("YA YB YC YD YE YF YG YH YI YJ YK YL YM YN YO YP YQ YR YS YT YU YV YW YX YY YZ", d("PAC")),
   NT: d("PAC", "PYF"),
   NZ: d("NZ"),
@@ -200,7 +187,6 @@ const FIR: Record<string, Area> = {
 
 /** Airport ICAO -> area, for airports whose subdivision differs from their country/FIR */
 const AIRPORT: Record<string, Area> = {
-  // Anguilla, St Martin, St Barthélemy: San Juan FIR, but run by Curaçao
   TQPF: d("CAR", "CUR"),
   TFFG: d("CAR", "CUR"),
   TFFJ: d("CAR", "CUR"),
@@ -219,11 +205,11 @@ export const FACILITIES = ["DEL", "GND", "RMP", "TWR", "APP", "DEP", "CTR", "FSS
 export type Facility = (typeof FACILITIES)[number] | "OTHER";
 
 export type Resolution = {
-  /** Key the user can override by (airport / FIR / prefix that matched) */
+  /** Override key: the airport, FIR or prefix that matched */
   key: string;
   facility: Facility;
   area: Area | null;
-  /** What we matched on, for display */
+  /** Matched airport/FIR, for display */
   matched: string | null;
 };
 
@@ -255,7 +241,6 @@ export function resolveCallsign(callsign: string, idx: VatspyIndex): Resolution 
   const first = head[0] ?? callsign;
   const enroute = facility === "CTR" || facility === "FSS";
 
-  // Multi-token FIR / supercenter prefixes, longest first (e.g. EDGG_N, ADR_E, GULF_E)
   for (let n = head.length; n >= 2; n--) {
     const prefix = head.slice(0, n).join("_");
     const fir = idx.firs[prefix];
@@ -274,7 +259,6 @@ export function resolveCallsign(callsign: string, idx: VatspyIndex): Resolution 
   const tryAirport = (): Resolution | null => {
     if (first.length === 4 && idx.airports[first] !== undefined)
       return { key: first, facility, area: areaForAirport(first, idx), matched: first };
-    // 3-letter codes are US LIDs / IATA codes: airports and TRACONs, never centers
     if (first.length === 3 && !enroute) {
       const tracon = US_TRACONS[first];
       if (tracon) return { key: first, facility, area: d("USA", tracon), matched: `TRACON ${first}` };
@@ -287,7 +271,6 @@ export function resolveCallsign(callsign: string, idx: VatspyIndex): Resolution 
   const hit = enroute ? (tryFir() ?? tryAirport()) : (tryAirport() ?? tryFir());
   if (hit) return hit;
 
-  // Unknown airport/FIR: fall back on the ICAO prefix alone
   if (first.length === 4) {
     const p = PREFIX[first.slice(0, 2)];
     if (p) return { key: first, facility, area: { division: p.division, subs: p.viaFir ? undefined : p.subs }, matched: `prefix ${first.slice(0, 2)}` };
